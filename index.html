@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Berlin Explorer: Ghid Interactiv de 3 Zile</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* Custom scrollbar for cleanliness */
+        ::-webkit-scrollbar {
+            width: 4px; /* Thinner for mobile */
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d4d4d8; 
+            border-radius: 4px;
+        }
+        
+        /* Chart container constraint classes */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 250px; /* Shorter for mobile */
+            max-height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 350px;
+            }
+        }
+
+        .fade-in {
+            animation: fadeIn 0.4s ease-out;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .timeline-line {
+            position: absolute;
+            left: 20px; /* Adjusted for mobile layout */
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background-color: #e5e7eb;
+            z-index: 0;
+        }
+
+        /* Mobile Bottom Sheet Animation */
+        .sheet-enter {
+            transform: translateY(100%);
+        }
+        .sheet-enter-active {
+            transform: translateY(0);
+            transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+        .sheet-exit {
+            transform: translateY(100%);
+            transition: transform 0.2s ease-in;
+        }
+
+        /* Prevent body scroll when modal is open */
+        body.modal-open {
+            overflow: hidden;
+        }
+    </style>
+    <!-- Chosen Palette: Warm Neutrals optimized for mobile readability -->
+    <!-- Application Structure Plan: 
+         - **Mobile First UX:** Timeline takes full width on mobile. Clicking an item opens a fixed 'Bottom Sheet' (modal) instead of scrolling down.
+         - **Desktop UX:** Split view remains (Timeline Left, Details Right).
+         - **Images:** Added onerror handlers and fallback logic.
+         -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+</head>
+<body class="bg-stone-50 text-zinc-800 font-sans antialiased min-h-screen flex flex-col pb-20 lg:pb-0">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm sticky top-0 z-30">
+        <div class="max-w-6xl mx-auto px-4 py-3 flex justify-between items-center">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-zinc-900 flex items-center gap-1">
+                    Berlin<span class="text-red-700">.</span> <span class="text-stone-400 font-normal text-sm">Ghid 3 Zile</span>
+                </h1>
+            </div>
+            <div class="text-xs font-medium bg-stone-100 px-2 py-1 rounded text-stone-600">
+                ~180€ Total
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Navigation Tabs -->
+    <nav class="bg-white border-b border-stone-200 sticky top-[52px] z-20 shadow-sm">
+        <div class="max-w-6xl mx-auto px-2">
+            <div class="flex space-x-1 overflow-x-auto no-scrollbar py-1" id="nav-tabs">
+                <!-- Tabs injected here -->
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="flex-grow max-w-6xl mx-auto px-4 py-6 w-full relative">
+        
+        <!-- Intro Section -->
+        <div id="section-intro" class="mb-6">
+            <h2 id="view-title" class="text-lg font-bold text-zinc-800">Bine ați venit</h2>
+            <p id="view-desc" class="text-sm text-stone-600 leading-relaxed mt-1">
+                Selectați o zi pentru a începe.
+            </p>
+        </div>
+
+        <!-- Day View Container -->
+        <div id="day-view" class="hidden grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Timeline Column (Full width on mobile) -->
+            <div class="lg:col-span-5 relative pb-24 lg:pb-0">
+                <div class="timeline-line"></div>
+                <div id="timeline-container" class="space-y-6 relative z-10">
+                    <!-- Timeline items injected here -->
+                </div>
+                <div class="h-12"></div> <!-- Spacer for mobile bottom area -->
+            </div>
+
+            <!-- Desktop Detail Column (Hidden on Mobile) -->
+            <div class="hidden lg:block lg:col-span-7">
+                <div id="desktop-detail-card" class="sticky top-40 bg-white rounded-2xl shadow-lg border border-stone-100 overflow-hidden">
+                    <div class="h-80 overflow-hidden relative group">
+                        <img id="d-detail-img" src="" onerror="this.src='https://placehold.co/600x400?text=Berlin+Image'" class="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105">
+                        <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-6 pt-12">
+                            <h3 id="d-detail-title" class="text-2xl font-bold text-white">Selectați un obiectiv</h3>
+                            <div class="flex items-center gap-4 mt-2 text-white/90 text-sm">
+                                <span class="flex items-center gap-1">💰 <span id="d-detail-price">-</span></span>
+                                <a id="d-detail-map" href="#" target="_blank" class="bg-white/20 hover:bg-white/30 backdrop-blur-sm px-3 py-1 rounded-full text-xs text-white border border-white/30 transition">📍 Deschide Harta</a>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="p-6">
+                        <p id="d-detail-desc" class="text-stone-600 mb-6 leading-relaxed">-</p>
+                        <div class="bg-stone-50 rounded-lg p-4 border border-stone-200 border-l-4 border-l-red-700">
+                            <h4 class="font-bold text-zinc-900 mb-1 text-xs uppercase tracking-wide">Sfat Local</h4>
+                            <p id="d-detail-tip" class="text-stone-700 text-sm italic">-</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Analytics View -->
+        <div id="analytics-view" class="hidden space-y-6 fade-in pb-12">
+             <!-- Charts -->
+             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-stone-100">
+                    <h3 class="font-bold text-zinc-800 mb-2 text-sm">Costuri Zilnice (Min-Max)</h3>
+                    <div class="chart-container">
+                        <canvas id="dailyCostChart"></canvas>
+                    </div>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border border-stone-100">
+                    <h3 class="font-bold text-zinc-800 mb-2 text-sm">Distribuție Cheltuieli</h3>
+                    <div class="chart-container">
+                        <canvas id="categoryChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Logistics List -->
+            <div class="space-y-4">
+                <h3 class="font-bold text-zinc-800">Logistică Rapidă</h3>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-yellow-400">
+                    <h4 class="font-bold text-sm mb-1">🚇 Transport</h4>
+                    <p class="text-sm text-stone-600">Abonament 24h AB (~9.90€) este cel mai rentabil. Validează biletul!</p>
+                </div>
+                <div class="bg-white p-4 rounded-xl shadow-sm border-l-4 border-red-500">
+                    <h4 class="font-bold text-sm mb-1">🌭 Mâncare</h4>
+                    <p class="text-sm text-stone-600">Currywurst & Döner (cash only la chioșcuri).</p>
+                </div>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- MOBILE BOTTOM SHEET (Modal) -->
+    <!-- Overlay -->
+    <div id="mobile-modal-overlay" class="fixed inset-0 bg-black/60 z-40 hidden transition-opacity duration-300 opacity-0" onclick="closeMobileModal()"></div>
+    
+    <!-- Sheet -->
+    <div id="mobile-modal" class="fixed bottom-0 left-0 right-0 bg-white z-50 rounded-t-2xl shadow-[0_-5px_20px_rgba(0,0,0,0.15)] transform translate-y-full transition-transform duration-300 ease-out max-h-[85vh] overflow-y-auto hidden flex flex-col">
+        
+        <!-- Drag Handle -->
+        <div class="w-full flex justify-center pt-3 pb-1" onclick="closeMobileModal()">
+            <div class="w-12 h-1.5 bg-stone-300 rounded-full"></div>
+        </div>
+
+        <!-- Sheet Content -->
+        <div class="relative">
+            <!-- Image Header -->
+            <div class="h-48 w-full relative">
+                <img id="m-detail-img" src="" onerror="this.src='https://placehold.co/600x400?text=No+Image'" class="w-full h-full object-cover">
+                <button onclick="closeMobileModal()" class="absolute top-4 right-4 bg-black/50 text-white w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md">✕</button>
+                <div class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/90 via-black/50 to-transparent p-4 pt-10">
+                    <h3 id="m-detail-title" class="text-xl font-bold text-white leading-tight">Titlu Obiectiv</h3>
+                    <div class="flex items-center gap-3 mt-1 text-white/90 text-xs font-medium">
+                        <span>💰 <span id="m-detail-price">Preț</span></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Body -->
+            <div class="p-5 pb-8 space-y-4">
+                <div class="flex gap-2">
+                    <a id="m-detail-map" href="#" target="_blank" class="flex-1 bg-red-700 text-white text-center py-2.5 rounded-lg text-sm font-semibold hover:bg-red-800 transition">📍 Deschide în Maps</a>
+                </div>
+                
+                <p id="m-detail-desc" class="text-stone-600 text-sm leading-relaxed">Descriere...</p>
+                
+                <div class="bg-stone-50 p-4 rounded-lg border border-stone-200">
+                    <h4 class="text-xs font-bold uppercase text-stone-500 mb-1">💡 Sfat Utile</h4>
+                    <p id="m-detail-tip" class="text-sm text-stone-800 italic">Tip...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- DATA STORE ---
+        // Same data structure as before, ensuring valid logic
+        const appData = {
+            days: [
+                {
+                    id: 'day1',
+                    label: 'Ziua 1',
+                    title: 'Ziua 1: Istorie (Mitte)',
+                    desc: 'Reichstag, Poarta Brandenburg și Zidul.',
+                    stops: [
+                        {
+                            id: 'd1-1', time: '09:00', title: 'Reichstag', price: 'Gratuit (Rezervare!)',
+                            mapQuery: 'Reichstag+Building',
+                            desc: 'Cupola de sticlă oferă o panoramă 360 asupra orașului. Este necesară programare online în avans.',
+                            tip: 'Rezervă cu 2-3 săptămâni înainte.',
+                            img: 'https://images.unsplash.com/photo-1541969317528-98447545465c?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd1-2', time: '10:30', title: 'Poarta Brandenburg', price: 'Gratuit',
+                            mapQuery: 'Brandenburg+Gate',
+                            desc: 'Simbolul reunificării. Cel mai faimos monument al Berlinului.',
+                            tip: 'Dimineața devreme este mai liber pentru poze.',
+                            img: 'https://images.unsplash.com/photo-1560930950-5cc20e80e392?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd1-3', time: '11:30', title: 'Memorialul Holocaustului', price: 'Gratuit',
+                            mapQuery: 'Memorial+to+the+Murdered+Jews+of+Europe',
+                            desc: 'Un labirint de blocuri de beton. Impresionant și sobru.',
+                            tip: 'Nu urcați pe blocuri (nerespectuos).',
+                            img: 'https://images.unsplash.com/photo-1596396788863-888e6015b3d5?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd1-4', time: '13:00', title: 'Potsdamer Platz', price: 'Masă: ~20€',
+                            mapQuery: 'Potsdamer+Platz',
+                            desc: 'Arhitectură modernă, Sony Center și Mall of Berlin.',
+                            tip: 'Mâncare bună în food court-ul mall-ului.',
+                            img: 'https://images.unsplash.com/photo-1572087817758-c0f55562e576?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd1-5', time: '15:00', title: 'Topografia Terorii', price: 'Gratuit',
+                            mapQuery: 'Topography+of+Terror',
+                            desc: 'Muzeu pe locul fostului sediu Gestapo. Bucată din Zidul Berlinului.',
+                            tip: 'Alocați minim 1h. Informație multă.',
+                            img: 'https://images.unsplash.com/photo-1626284683707-3595cb31191f?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd1-6', time: '17:00', title: 'Checkpoint Charlie', price: 'Gratuit',
+                            mapQuery: 'Checkpoint+Charlie',
+                            desc: 'Fostul punct de trecere a frontierei. Foarte turistic.',
+                            tip: 'Atenție la hoții de buzunare.',
+                            img: 'https://images.unsplash.com/photo-1485094200424-a74088017c66?w=800&auto=format&fit=crop&q=80'
+                        }
+                    ]
+                },
+                {
+                    id: 'day2',
+                    label: 'Ziua 2',
+                    title: 'Ziua 2: Artă & Est',
+                    desc: 'Insula Muzeelor, Turnul TV și East Side Gallery.',
+                    stops: [
+                        {
+                            id: 'd2-1', time: '09:30', title: 'Insula Muzeelor', price: '12-19€',
+                            mapQuery: 'Museum+Island',
+                            desc: 'Patrimoniu UNESCO. Pergamon, Neues Museum (Nefertiti).',
+                            tip: 'Biletul de o zi (Museum Island Pass) e cel mai bun.',
+                            img: 'https://images.unsplash.com/photo-1565426873118-a17ed65d7429?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd2-2', time: '13:00', title: 'Hackescher Markt', price: 'Masă: ~20€',
+                            mapQuery: 'Hackescher+Markt',
+                            desc: 'Zonă vibrantă cu curți interioare artistice (Hackesche Höfe).',
+                            tip: 'Suveniruri handmade unice.',
+                            img: 'https://images.unsplash.com/photo-1551566476-c40d9980132b?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd2-3', time: '15:00', title: 'Turnul TV (Fernsehturm)', price: '24.50€',
+                            mapQuery: 'Berliner+Fernsehturm',
+                            desc: 'Cea mai înaltă clădire. Panoramă din Alexanderplatz.',
+                            tip: 'Scump. Se vede bine și de jos.',
+                            img: 'https://images.unsplash.com/photo-1550650964-6d9b9d7e5621?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd2-4', time: '17:00', title: 'East Side Gallery', price: 'Gratuit',
+                            mapQuery: 'East+Side+Gallery',
+                            desc: 'Galeria de artă pe Zidul Berlinului. 1.3km lungime.',
+                            tip: 'Căutați pictura "Sărutul Frățesc".',
+                            img: 'https://images.unsplash.com/photo-1490079027102-cd08f2308c73?w=800&auto=format&fit=crop&q=80'
+                        }
+                    ]
+                },
+                {
+                    id: 'day3',
+                    label: 'Ziua 3',
+                    title: 'Ziua 3: Vestul Regal',
+                    desc: 'Charlottenburg, Ku\'damm și Relaxare.',
+                    stops: [
+                        {
+                            id: 'd3-1', time: '10:00', title: 'Palatul Charlottenburg', price: '12€ / 0€',
+                            mapQuery: 'Charlottenburg+Palace',
+                            desc: 'Palat baroc cu grădini superbe (gratuite).',
+                            tip: 'Grădinile sunt perfecte pentru o plimbare liniștită.',
+                            img: 'https://images.unsplash.com/photo-1599914759600-60b542037703?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd3-2', time: '12:30', title: 'Biserica Memorială', price: 'Gratuit',
+                            mapQuery: 'Kaiser+Wilhelm+Memorial+Church',
+                            desc: 'Turnul bombardat păstrat ca simbol al păcii.',
+                            tip: 'Intrați în capela nouă (albastră) de lângă.',
+                            img: 'https://images.unsplash.com/photo-1569388330292-7a6a8417531d?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd3-3', time: '14:00', title: 'KaDeWe & Shopping', price: '0€',
+                            mapQuery: 'KaDeWe',
+                            desc: 'Magazin istoric. Etajul 6 e paradis culinar.',
+                            tip: 'Merită vizitat doar pentru a privi vitrinele.',
+                            img: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?w=800&auto=format&fit=crop&q=80'
+                        },
+                        {
+                            id: 'd3-4', time: '16:00', title: 'Parcul Tiergarten', price: 'Gratuit',
+                            mapQuery: 'Tiergarten+Berlin',
+                            desc: 'Cel mai mare parc. Coloana Victoriei.',
+                            tip: 'O bere la Café am Neuen See.',
+                            img: 'https://images.unsplash.com/photo-1595155169044-67f707f1c107?w=800&auto=format&fit=crop&q=80'
+                        }
+                    ]
+                }
+            ],
+            budget: {
+                labels: ['Ziua 1', 'Ziua 2', 'Ziua 3'],
+                dataMin: [35, 55, 30],
+                dataMax: [65, 85, 60],
+                categories: [
+                    { label: 'Transport', value: 30, color: '#fca5a5' },
+                    { label: 'Mâncare', value: 90, color: '#fde047' },
+                    { label: 'Bilete', value: 60, color: '#93c5fd' }
+                ]
+            }
+        };
+
+        // --- STATE ---
+        let currentState = {
+            activeTab: 'day1',
+            activeStopId: null
+        };
+
+        // --- DOM REFS ---
+        const els = {
+            navTabs: document.getElementById('nav-tabs'),
+            viewTitle: document.getElementById('view-title'),
+            viewDesc: document.getElementById('view-desc'),
+            dayView: document.getElementById('day-view'),
+            analyticsView: document.getElementById('analytics-view'),
+            timelineContainer: document.getElementById('timeline-container'),
+            // Desktop Detail
+            dImg: document.getElementById('d-detail-img'),
+            dTitle: document.getElementById('d-detail-title'),
+            dPrice: document.getElementById('d-detail-price'),
+            dMap: document.getElementById('d-detail-map'),
+            dDesc: document.getElementById('d-detail-desc'),
+            dTip: document.getElementById('d-detail-tip'),
+            // Mobile Modal
+            modal: document.getElementById('mobile-modal'),
+            overlay: document.getElementById('mobile-modal-overlay'),
+            mImg: document.getElementById('m-detail-img'),
+            mTitle: document.getElementById('m-detail-title'),
+            mPrice: document.getElementById('m-detail-price'),
+            mMap: document.getElementById('m-detail-map'),
+            mDesc: document.getElementById('m-detail-desc'),
+            mTip: document.getElementById('m-detail-tip')
+        };
+
+        // --- INIT ---
+        function init() {
+            renderTabs();
+            switchTab('day1');
+        }
+
+        // --- TABS ---
+        function renderTabs() {
+            els.navTabs.innerHTML = '';
+            
+            // Days
+            appData.days.forEach(day => {
+                const btn = document.createElement('button');
+                const isActive = currentState.activeTab === day.id;
+                btn.className = `flex-shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-colors border mr-2
+                    ${isActive 
+                        ? 'bg-zinc-900 text-white border-zinc-900 shadow-md' 
+                        : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'}`;
+                btn.innerText = day.label;
+                btn.onclick = () => switchTab(day.id);
+                els.navTabs.appendChild(btn);
+            });
+
+            // Analytics
+            const isAnal = currentState.activeTab === 'analytics';
+            const btn = document.createElement('button');
+            btn.className = `flex-shrink-0 px-4 py-2 rounded-full text-sm font-medium transition-colors border mr-2
+                ${isAnal 
+                    ? 'bg-red-700 text-white border-red-700 shadow-md' 
+                    : 'bg-white text-stone-600 border-stone-200 hover:bg-stone-50'}`;
+            btn.innerText = '📊 Buget & Sfaturi';
+            btn.onclick = () => switchTab('analytics');
+            els.navTabs.appendChild(btn);
+        }
+
+        function switchTab(tabId) {
+            currentState.activeTab = tabId;
+            renderTabs();
+
+            if (tabId === 'analytics') {
+                els.dayView.classList.add('hidden');
+                els.analyticsView.classList.remove('hidden');
+                els.viewTitle.innerText = "Planificare";
+                els.viewDesc.innerText = "Buget estimativ și sfaturi de supraviețuire urbană.";
+                initCharts();
+            } else {
+                els.analyticsView.classList.add('hidden');
+                els.dayView.classList.remove('hidden');
+                
+                const dayData = appData.days.find(d => d.id === tabId);
+                els.viewTitle.innerText = dayData.title;
+                els.viewDesc.innerText = dayData.desc;
+                
+                renderTimeline(dayData);
+                // Preload first item for desktop
+                if (dayData.stops.length > 0) {
+                    updateDesktopDetail(dayData.stops[0]);
+                }
+            }
+        }
+
+        // --- TIMELINE ---
+        function renderTimeline(dayData) {
+            els.timelineContainer.innerHTML = '';
+            
+            dayData.stops.forEach((stop) => {
+                const item = document.createElement('div');
+                item.className = 'flex items-start group cursor-pointer active:scale-[0.98] transition-transform duration-150';
+                item.onclick = () => handleStopClick(stop);
+
+                const isActive = currentState.activeStopId === stop.id;
+                
+                item.innerHTML = `
+                    <div class="flex-shrink-0 w-10 text-right mr-4 pt-1">
+                        <span class="text-xs font-bold text-stone-400 font-mono">${stop.time}</span>
+                    </div>
+                    <div class="relative z-10 flex items-center justify-center w-5 h-5 rounded-full border-2 ${isActive ? 'bg-red-700 border-red-700' : 'bg-white border-stone-300 group-hover:border-red-400'} transition-colors mt-1.5 shadow-sm">
+                        <div class="w-1.5 h-1.5 rounded-full bg-white ${isActive ? 'opacity-100' : 'opacity-0'}"></div>
+                    </div>
+                    <div class="ml-4 pb-6 flex-grow border-b border-stone-100 last:border-0">
+                        <h4 class="text-base font-bold ${isActive ? 'text-red-700' : 'text-zinc-800'}">${stop.title}</h4>
+                        <p class="text-xs text-stone-500 mt-0.5 truncate">${stop.desc}</p>
+                        <div class="mt-2 text-xs inline-flex items-center text-stone-400 bg-stone-100 px-2 py-0.5 rounded">
+                            ${stop.price}
+                        </div>
+                    </div>
+                `;
+                els.timelineContainer.appendChild(item);
+            });
+        }
+
+        function handleStopClick(stop) {
+            currentState.activeStopId = stop.id;
+            
+            // Re-render to highlight circle
+            const currentDay = appData.days.find(d => d.id === currentState.activeTab);
+            renderTimeline(currentDay);
+
+            // Logic Split: Desktop vs Mobile
+            if (window.innerWidth >= 1024) {
+                updateDesktopDetail(stop);
+            } else {
+                openMobileModal(stop);
+            }
+        }
+
+        // --- DESKTOP LOGIC ---
+        function updateDesktopDetail(stop) {
+            // Simple visual update without transition to avoid "blank" states
+            els.dImg.src = stop.img;
+            els.dTitle.innerText = stop.title;
+            els.dPrice.innerText = stop.price;
+            els.dMap.href = `https://www.google.com/maps/search/?api=1&query=${stop.mapQuery}`;
+            els.dDesc.innerText = stop.desc;
+            els.dTip.innerText = stop.tip;
+        }
+
+        // --- MOBILE MODAL LOGIC ---
+        function openMobileModal(stop) {
+            // Populate Data
+            els.mImg.src = stop.img;
+            els.mTitle.innerText = stop.title;
+            els.mPrice.innerText = stop.price;
+            els.mMap.href = `https://www.google.com/maps/search/?api=1&query=${stop.mapQuery}`;
+            els.mDesc.innerText = stop.desc;
+            els.mTip.innerText = stop.tip;
+
+            // Show
+            els.overlay.classList.remove('hidden');
+            els.modal.classList.remove('hidden');
+            document.body.classList.add('modal-open');
+
+            // Animate In (Next Tick)
+            requestAnimationFrame(() => {
+                els.overlay.classList.remove('opacity-0');
+                els.modal.classList.remove('translate-y-full');
+            });
+        }
+
+        function closeMobileModal() {
+            // Animate Out
+            els.overlay.classList.add('opacity-0');
+            els.modal.classList.add('translate-y-full');
+            document.body.classList.remove('modal-open');
+
+            // Hide after animation
+            setTimeout(() => {
+                els.overlay.classList.add('hidden');
+                els.modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // --- CHARTS ---
+        let chartsInitialized = false;
+        function initCharts() {
+            if (chartsInitialized) return;
+
+            const commonOptions = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 10 } } } }
+            };
+
+            new Chart(document.getElementById('dailyCostChart'), {
+                type: 'bar',
+                data: {
+                    labels: appData.budget.labels,
+                    datasets: [
+                        { label: 'Min', data: appData.budget.dataMin, backgroundColor: '#e5e7eb', borderRadius: 4 },
+                        { label: 'Max', data: appData.budget.dataMax, backgroundColor: '#b91c1c', borderRadius: 4 }
+                    ]
+                },
+                options: { ...commonOptions, scales: { y: { beginAtZero: true } } }
+            });
+
+            new Chart(document.getElementById('categoryChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: appData.budget.categories.map(c => c.label),
+                    datasets: [{
+                        data: appData.budget.categories.map(c => c.value),
+                        backgroundColor: appData.budget.categories.map(c => c.color),
+                        borderWidth: 0
+                    }]
+                },
+                options: { ...commonOptions, plugins: { legend: { position: 'right' } } }
+            });
+
+            chartsInitialized = true;
+        }
+
+        // Start
+        init();
+    </script>
+</body>
+</html>
